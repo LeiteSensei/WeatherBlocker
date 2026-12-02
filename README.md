@@ -4,7 +4,7 @@ SKSE plugin (Skyrim SE/AE) that stops chosen weathers from being used, optionall
 (e.g. block `SkyrimOvercastRain` from 18:00 to 05:00). Useful when an ENB preset and a weather mod do not
 get along and one specific weather looks broken.
 
-Configured in game through [SKSE Menu Framework](https://www.nexusmods.com/skyrimspecialedition/mods/120352).
+Configured in game through [SKSE Menu Framework](https://github.com/QTR-Modding/SKSE-Menu-Framework-3).
 
 ## Requirements
 
@@ -83,7 +83,7 @@ The DLL ends up in `build/release/WeatherBlocker.dll`. Set `SKYRIM_MODS_FOLDER` 
 `SKYRIM_FOLDER` to have it copied automatically after each build. The GitHub Actions workflow in
 `.github/workflows/build.yml` builds the same way and uploads the DLL as an artifact.
 
-`src/SKSEMenuFramework.h` is the header from the SKSE Menu Framework API; keep it in sync with the
+`src/SKSEMenuFramework.h` is the client header from SKSE Menu Framework (GPL-3.0); keep it in sync with the
 framework version you run.
 
 ## Known limitations / ideas
@@ -93,3 +93,16 @@ framework version you run.
 - The automatic replacement is not region-aware (it can pick a weather that came from another region).
   Choosing a fixed replacement avoids that; a future version could pick from the current region's weather list.
 - Weather EditorIDs depend on what the game keeps in memory; the list always shows plugin + FormID too.
+
+## License
+
+Copyright (C) 2026 [YOUR NAME]
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+[LICENSE](LICENSE) file for details.
+
+The compiled plugin links third-party libraries; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Skyrim and SKSE are not included.
