@@ -40,7 +40,25 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package/SKSE/Plugins | Out-Null
+          New-Item -ItemType Directory -Force -Path package/licenses | Out-Null
           Copy-Item build/release/WeatherBlocker.dll package/SKSE/Plugins/
+          Copy-Item LICENSE package/LICENSE
+          Copy-Item THIRD_PARTY_NOTICES.md package/THIRD_PARTY_NOTICES.md
+
+          # License files of every library vcpkg built into the DLL
+          $share = "build/release/vcpkg_installed/x64-windows-static-md/share"
+          Get-ChildItem $share -Directory | ForEach-Object {
+            $c = Join-Path $_.FullName "copyright"
+            if (Test-Path $c) { Copy-Item $c "package/licenses/$($_.Name)-copyright.txt" }
+          }
+
+      - name: Show third-party licenses (read this in the log)
+        shell: pwsh
+        run: |
+          Get-ChildItem package/licenses | ForEach-Object {
+            "=============== $($_.Name)"
+            Get-Content $_ -TotalCount 25
+          }
 
       - uses: actions/upload-artifact@v4
         with:
