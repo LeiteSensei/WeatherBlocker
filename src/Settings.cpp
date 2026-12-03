@@ -75,6 +75,18 @@ namespace WB::Settings
                     r.label = jr.value("label", ""s);
                     r.enabled = jr.value("enabled", true);
                     r.allDay = jr.value("allDay", true);
+                    r.useMonths = jr.value("useMonths", false);
+
+                    if (jr.contains("months") && jr["months"].is_array()) {
+                        for (const auto& jm : jr["months"]) {
+                            if (jm.is_number_integer()) {
+                                const int m = jm.get<int>();  // 1..12 no arquivo
+                                if (m >= 1 && m <= 12) {
+                                    r.monthMask = static_cast<std::uint16_t>(r.monthMask | (1u << (m - 1)));
+                                }
+                            }
+                        }
+                    }
 
                     if (jr.contains("windows") && jr["windows"].is_array()) {
                         for (const auto& jw : jr["windows"]) {
@@ -138,6 +150,15 @@ namespace WB::Settings
             jr["label"] = r.label;
             jr["enabled"] = r.enabled;
             jr["allDay"] = r.allDay;
+            jr["useMonths"] = r.useMonths;
+
+            auto months = nlohmann::json::array();
+            for (int m = 0; m < 12; ++m) {
+                if (r.monthMask & (1u << m)) {
+                    months.push_back(m + 1);
+                }
+            }
+            jr["months"] = months;
 
             auto windows = nlohmann::json::array();
             for (const auto& w : r.windows) {
@@ -186,10 +207,16 @@ namespace WB::Settings
         return nowMin >= w.startMin || nowMin < w.endMin;  // atravessa a meia-noite
     }
 
-    bool RuleActiveAt(const Rule& r, int nowMin)
+    bool RuleActiveAt(const Rule& r, int nowMin, int month)
     {
         if (!r.enabled) {
             return false;
+        }
+        if (r.useMonths) {
+            // mes desconhecido ou nao marcado: a regra nao se aplica
+            if (month < 0 || month > 11 || !(r.monthMask & (1u << month))) {
+                return false;
+            }
         }
         if (r.allDay) {
             return true;

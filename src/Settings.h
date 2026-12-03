@@ -18,6 +18,8 @@ namespace WB
         std::string   label;             // texto exibido no menu
         bool          enabled = true;    // false = clima liberado de novo (regra mantida na lista)
         bool          allDay = true;     // true = bloqueado o dia todo
+        bool          useMonths = false; // true = so vale nos meses marcados em monthMask
+        std::uint16_t monthMask = 0;     // bit 0 = Morning Star (jan) ... bit 11 = Evening Star (dez)
         std::vector<TimeWindow> windows; // usado quando allDay == false
     };
 
@@ -48,6 +50,7 @@ namespace WB
         std::uint64_t Version();                 // muda a cada Init/Apply
 
         bool InWindow(int nowMin, const TimeWindow& w);
-        bool RuleActiveAt(const Rule& r, int nowMin);
+        // month: 0..11 (0 = Morning Star), ou -1 se desconhecido
+        bool RuleActiveAt(const Rule& r, int nowMin, int month);
     }
 }

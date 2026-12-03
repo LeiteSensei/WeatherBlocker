@@ -52,22 +52,31 @@ namespace WB::Blocker
             logger::info("Config applied: {} rules, enabled={}", s_cfg.rules.size(), s_cfg.modEnabled);
         }
 
-        bool IsBlocked(const RE::TESWeather* weather, int nowMin)
+        int CurrentMonth(const RE::Calendar* calendar)
+        {
+            if (!calendar || !calendar->gameMonth) {
+                return -1;
+            }
+            const int m = static_cast<int>(calendar->gameMonth->value);  // 0 = Morning Star
+            return (m >= 0 && m < 12) ? m : -1;
+        }
+
+        bool IsBlocked(const RE::TESWeather* weather, int nowMin, int month)
         {
             if (!weather) {
                 return false;
             }
             for (std::size_t i = 0; i < s_cfg.rules.size(); ++i) {
-                if (s_resolved[i] == weather && Settings::RuleActiveAt(s_cfg.rules[i], nowMin)) {
+                if (s_resolved[i] == weather && Settings::RuleActiveAt(s_cfg.rules[i], nowMin, month)) {
                     return true;
                 }
             }
             return false;
         }
 
-        RE::TESWeather* PickReplacement(const RE::Sky* sky, const RE::TESWeather* current, int nowMin)
+        RE::TESWeather* PickReplacement(const RE::Sky* sky, const RE::TESWeather* current, int nowMin, int month)
         {
-            const auto usable = [&](RE::TESWeather* w) { return w && w != current && !IsBlocked(w, nowMin); };
+            const auto usable = [&](RE::TESWeather* w) { return w && w != current && !IsBlocked(w, nowMin, month); };
 
             if (s_cfg.fallbackMode == 1 && usable(s_fallback)) {
                 return s_fallback;
@@ -116,7 +125,9 @@ namespace WB::Blocker
 
             const int nowMin = static_cast<int>(calendar->GetHour() * 60.0f) % 1440;
 
-            if (!IsBlocked(current, nowMin)) {
+            const int month = CurrentMonth(calendar);
+
+            if (!IsBlocked(current, nowMin, month)) {
                 s_lastGood = current;
                 return;
             }
@@ -128,7 +139,7 @@ namespace WB::Blocker
             }
             s_lastAction = now;
 
-            auto* replacement = PickReplacement(sky, current, nowMin);
+            auto* replacement = PickReplacement(sky, current, nowMin, month);
             if (!replacement) {
                 logger::warn("Weather {} is blocked but no replacement was found", WeatherDB::LabelOf(current));
                 return;

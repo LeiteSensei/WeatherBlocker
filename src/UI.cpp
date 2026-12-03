@@ -58,6 +58,56 @@ namespace WB::UI
             s_dirty = true;
         }
 
+        // bits: 0 = Morning Star (jan) ... 11 = Evening Star (dez). Hemisferio norte, 3 meses por estacao.
+        constexpr std::uint16_t kWinter = (1u << 11) | (1u << 0) | (1u << 1);
+        constexpr std::uint16_t kSpring = (1u << 2) | (1u << 3) | (1u << 4);
+        constexpr std::uint16_t kSummer = (1u << 5) | (1u << 6) | (1u << 7);
+        constexpr std::uint16_t kAutumn = (1u << 8) | (1u << 9) | (1u << 10);
+
+        constexpr const char* kMonthNames[12] = {
+            "Morning Star (Jan)", "Sun's Dawn (Feb)", "First Seed (Mar)", "Rain's Hand (Apr)",
+            "Second Seed (May)", "Midyear (Jun)", "Sun's Height (Jul)", "Last Seed (Aug)",
+            "Hearthfire (Sep)", "Frostfall (Oct)", "Sun's Dusk (Nov)", "Evening Star (Dec)"
+        };
+
+        void DrawMonthEditor(Rule& r)
+        {
+            struct Preset { const char* name; std::uint16_t mask; };
+            const Preset presets[] = { { "Winter", kWinter }, { "Spring", kSpring }, { "Summer", kSummer }, { "Autumn", kAutumn } };
+
+            ImGui::TextDisabled("%s", "Season presets (tick/untick the 3 months of a season):");
+            for (int p = 0; p < 4; ++p) {
+                ImGui::PushID(100 + p);
+                bool all = (r.monthMask & presets[p].mask) == presets[p].mask;
+                if (ImGui::Checkbox(presets[p].name, &all)) {
+                    r.monthMask = static_cast<std::uint16_t>(all ? (r.monthMask | presets[p].mask) : (r.monthMask & ~presets[p].mask));
+                    s_dirty = true;
+                }
+                ImGui::PopID();
+                if (p < 3) {
+                    ImGui::SameLine();
+                }
+            }
+
+            ImGui::TextDisabled("%s", "Months:");
+            for (int m = 0; m < 12; ++m) {
+                ImGui::PushID(m);
+                bool on = ((r.monthMask >> m) & 1) != 0;
+                if (ImGui::Checkbox(kMonthNames[m], &on)) {
+                    r.monthMask = static_cast<std::uint16_t>(on ? (r.monthMask | (1u << m)) : (r.monthMask & ~(1u << m)));
+                    s_dirty = true;
+                }
+                ImGui::PopID();
+                if (m % 4 != 3) {
+                    ImGui::SameLine(0.0f, 20.0f);
+                }
+            }
+
+            if (r.monthMask == 0) {
+                ImGui::TextColored(ImGui::ImVec4{ 1.0f, 0.7f, 0.2f, 1.0f }, "%s", "No month selected: this rule never blocks anything.");
+            }
+        }
+
         void DrawWindowEditor(Rule& r)
         {
             int removeWindow = -1;
@@ -151,6 +201,13 @@ namespace WB::UI
                 s_dirty |= ImGui::Checkbox("Block all day", &r.allDay);
                 if (!r.allDay) {
                     DrawWindowEditor(r);
+                }
+                s_dirty |= ImGui::Checkbox("Only in certain months", &r.useMonths);
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", "Combine with the time settings above: the rule applies only on the ticked months (in-game calendar).");
+                }
+                if (r.useMonths) {
+                    DrawMonthEditor(r);
                 }
                 ImGui::Unindent();
 
