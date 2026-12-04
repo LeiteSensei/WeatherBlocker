@@ -38,6 +38,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     SetupLog();
 
     logger::info("Weather Blocker loading");
+    logger::info("Game runtime: {} (version {})", REL::Module::IsVR() ? "VR" : "SE/AE", REL::Module::get().version().string());
     SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
 
     return true;

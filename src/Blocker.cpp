@@ -18,6 +18,7 @@ namespace WB::Blocker
         RE::TESWeather*              s_fallback = nullptr;
         RE::TESWeather*              s_lastGood = nullptr;
         std::chrono::steady_clock::time_point s_lastAction{};
+        bool                         s_loggedFirstRead = false;
 
         void RefreshConfig()
         {
@@ -124,6 +125,12 @@ namespace WB::Blocker
             }
 
             const int nowMin = static_cast<int>(calendar->GetHour() * 60.0f) % 1440;
+
+            // Diagnostico (util para testar em VR): registra a primeira leitura valida do ceu
+            if (!s_loggedFirstRead) {
+                s_loggedFirstRead = true;
+                logger::info("First sky read OK: weather={} hour={:02}:{:02}", WeatherDB::LabelOf(current), nowMin / 60, nowMin % 60);
+            }
 
             const int month = CurrentMonth(calendar);
 
