@@ -37,10 +37,18 @@ namespace WB::RegionDB
         if (!region) {
             return false;
         }
+        plugin.clear();
+        localID = 0;
+
+        // Forms criados em runtime (FormID 0xFFxxxxxx) nao tem plugin de origem.
+        // Chamar GetLocalFormID() neles desreferencia um ponteiro nulo e derruba o jogo.
         const auto* file = region->GetFile(0);
-        plugin = file ? std::string(file->GetFilename()) : std::string{};
+        if (!file) {
+            return false;
+        }
+        plugin = std::string(file->GetFilename());
         localID = region->GetLocalFormID();
-        return file != nullptr;
+        return true;
     }
 
     std::string LabelOf(const RE::TESRegion* region)
