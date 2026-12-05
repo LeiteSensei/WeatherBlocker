@@ -1,4 +1,5 @@
 #include "Blocker.h"
+#include "RegionDB.h"
 #include "UI.h"
 #include "WeatherDB.h"
 
@@ -26,6 +27,7 @@ namespace
     {
         if (message->type == SKSE::MessagingInterface::kDataLoaded) {
             WB::WeatherDB::Scan();
+            WB::RegionDB::Scan();
             WB::UI::Register();
             WB::Blocker::Start();
         }

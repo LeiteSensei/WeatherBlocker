@@ -1,5 +1,7 @@
 #include "UI.h"
 
+#include "Blocker.h"
+#include "RegionDB.h"
 #include "Settings.h"
 #include "WeatherDB.h"
 
@@ -18,6 +20,9 @@ namespace WB::UI
         int         s_selected = -1;      // indice em WeatherDB::All()
         bool        s_addTimed = false;
         std::string s_status;
+        char        s_regionFilter[128]{};
+        int         s_regionSelected = -1;   // indice em RegionDB::All()
+        bool        s_regionOnlyWeather = true;
 
         std::string ToLower(std::string s)
         {
@@ -106,6 +111,101 @@ namespace WB::UI
             if (r.monthMask == 0) {
                 ImGui::TextColored(ImGui::ImVec4{ 1.0f, 0.7f, 0.2f, 1.0f }, "%s", "No month selected: this rule never blocks anything.");
             }
+        }
+
+        void AddRegionToRule(Rule& r, const RegionRef& ref)
+        {
+            for (const auto& g : r.regions) {
+                if (g.localID == ref.localID && g.plugin == ref.plugin) {
+                    return;
+                }
+            }
+            r.regions.push_back(ref);
+            s_dirty = true;
+        }
+
+        void DrawRegionEditor(Rule& r)
+        {
+            ImGui::PushID("regionEditor");
+
+            RegionRef current;
+            const bool hasCurrent = Blocker::GetCurrentRegion(current);
+            if (hasCurrent) {
+                ImGui::Text("Current region: %s", current.label.c_str());
+            } else {
+                ImGui::TextDisabled("%s", "Current region: (unknown - be outdoors in game)");
+            }
+            ImGui::BeginDisabled(!hasCurrent);
+            if (ImGui::Button("Add current region")) {
+                AddRegionToRule(r, current);
+            }
+            ImGui::EndDisabled();
+
+            // regioes ja adicionadas
+            int removeRegion = -1;
+            for (std::size_t k = 0; k < r.regions.size(); ++k) {
+                const auto& g = r.regions[k];
+                ImGui::PushID(1000 + static_cast<int>(k));
+                if (RegionDB::Find(g.plugin, g.localID)) {
+                    ImGui::Text("%s", g.label.c_str());
+                } else {
+                    ImGui::TextDisabled("%s  [not in current load order]", g.label.c_str());
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("X")) {
+                    removeRegion = static_cast<int>(k);
+                }
+                ImGui::PopID();
+            }
+            if (removeRegion >= 0) {
+                r.regions.erase(r.regions.begin() + removeRegion);
+                s_dirty = true;
+            }
+            if (r.regions.empty()) {
+                ImGui::TextColored(ImGui::ImVec4{ 1.0f, 0.7f, 0.2f, 1.0f }, "%s", "No region added: this rule never blocks anything.");
+            }
+
+            // seletor de regioes
+            const auto& all = RegionDB::All();
+            ImGui::SetNextItemWidth(260.0f);
+            ImGui::InputText("Region filter", s_regionFilter, sizeof(s_regionFilter));
+            ImGui::Checkbox("Only regions with weather data", &s_regionOnlyWeather);
+            const std::string filter = ToLower(s_regionFilter);
+
+            if (ImGui::BeginListBox("##regions", ImGui::ImVec2{ -FLT_MIN, 140.0f })) {
+                int shown = 0;
+                for (int i = 0; i < static_cast<int>(all.size()); ++i) {
+                    if (s_regionOnlyWeather && !all[i].hasWeather) {
+                        continue;
+                    }
+                    if (!filter.empty() && all[i].labelLower.find(filter) == std::string::npos) {
+                        continue;
+                    }
+                    if (shown++ >= 300) {
+                        ImGui::TextDisabled("%s", "... type in the filter to narrow the list");
+                        break;
+                    }
+                    ImGui::PushID(i);
+                    if (ImGui::Selectable(all[i].label.c_str(), s_regionSelected == i)) {
+                        s_regionSelected = i;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndListBox();
+            }
+
+            const bool hasSelection = s_regionSelected >= 0 && s_regionSelected < static_cast<int>(all.size());
+            ImGui::BeginDisabled(!hasSelection);
+            if (ImGui::Button("Add selected region")) {
+                RegionRef ref;
+                ref.plugin = all[s_regionSelected].plugin;
+                ref.localID = all[s_regionSelected].localID;
+                ref.label = all[s_regionSelected].label;
+                AddRegionToRule(r, ref);
+            }
+            ImGui::EndDisabled();
+
+            ImGui::PopID();
         }
 
         void DrawWindowEditor(Rule& r)
@@ -209,6 +309,14 @@ namespace WB::UI
                 if (r.useMonths) {
                     DrawMonthEditor(r);
                 }
+
+                s_dirty |= ImGui::Checkbox("Only in certain regions", &r.useRegions);
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", "The rule applies only while you are in one of the listed regions.\nTip: stand in the area you mean and press 'Add current region'.");
+                }
+                if (r.useRegions) {
+                    DrawRegionEditor(r);
+                }
                 ImGui::Unindent();
 
                 ImGui::Separator();
@@ -248,6 +356,22 @@ namespace WB::UI
             // ---------------------------------------------------------------- Add rule
             ImGui::SeparatorText("Add a weather rule");
             ImGui::Text("%d weathers found in the load order", static_cast<int>(all.size()));
+
+            Blocker::CurrentWeather currentWeather;
+            const bool hasCurrentWeather = Blocker::GetCurrentWeather(currentWeather);
+            if (hasCurrentWeather) {
+                ImGui::Text("Current weather: %s", currentWeather.label.c_str());
+            } else {
+                ImGui::TextDisabled("%s", "Current weather: (unknown - be outdoors in game)");
+            }
+            ImGui::BeginDisabled(!hasCurrentWeather);
+            if (ImGui::Button("Select current weather in the list")) {
+                if (const auto* info = WeatherDB::Find(currentWeather.plugin, currentWeather.localID)) {
+                    s_selected = static_cast<int>(info - all.data());
+                    std::snprintf(s_filter, sizeof(s_filter), "%s", info->editorID.c_str());
+                }
+            }
+            ImGui::EndDisabled();
 
             ImGui::SetNextItemWidth(300.0f);
             ImGui::InputText("Filter", s_filter, sizeof(s_filter));

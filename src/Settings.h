@@ -11,6 +11,13 @@ namespace WB
         int endMin = 5 * 60;
     };
 
+    struct RegionRef
+    {
+        std::string   plugin;      // plugin que define a regiao
+        std::uint32_t localID = 0;
+        std::string   label;
+    };
+
     struct Rule
     {
         std::string   plugin;            // plugin que define o clima originalmente, ex.: "Skyrim.esm"
@@ -20,6 +27,8 @@ namespace WB
         bool          allDay = true;     // true = bloqueado o dia todo
         bool          useMonths = false; // true = so vale nos meses marcados em monthMask
         std::uint16_t monthMask = 0;     // bit 0 = Morning Star (jan) ... bit 11 = Evening Star (dez)
+        bool          useRegions = false; // true = so vale nas regioes listadas em regions
+        std::vector<RegionRef> regions;
         std::vector<TimeWindow> windows; // usado quando allDay == false
     };
 

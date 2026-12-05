@@ -76,6 +76,23 @@ namespace WB::Settings
                     r.enabled = jr.value("enabled", true);
                     r.allDay = jr.value("allDay", true);
                     r.useMonths = jr.value("useMonths", false);
+                    r.useRegions = jr.value("useRegions", false);
+
+                    if (jr.contains("regions") && jr["regions"].is_array()) {
+                        for (const auto& jg : jr["regions"]) {
+                            RegionRef g;
+                            g.plugin = jg.value("plugin", ""s);
+                            g.localID = ParseHex(jg.value("formID", "0x0"s));
+                            g.label = jg.value("label", ""s);
+                            if (g.plugin.empty()) {
+                                continue;
+                            }
+                            if (g.label.empty()) {
+                                g.label = std::format("{}|{}", g.plugin, Hex(g.localID));
+                            }
+                            r.regions.push_back(std::move(g));
+                        }
+                    }
 
                     if (jr.contains("months") && jr["months"].is_array()) {
                         for (const auto& jm : jr["months"]) {
@@ -159,6 +176,13 @@ namespace WB::Settings
                 }
             }
             jr["months"] = months;
+
+            jr["useRegions"] = r.useRegions;
+            auto regions = nlohmann::json::array();
+            for (const auto& g : r.regions) {
+                regions.push_back({ { "plugin", g.plugin }, { "formID", Hex(g.localID) }, { "label", g.label } });
+            }
+            jr["regions"] = regions;
 
             auto windows = nlohmann::json::array();
             for (const auto& w : r.windows) {

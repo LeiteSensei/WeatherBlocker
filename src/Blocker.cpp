@@ -1,5 +1,6 @@
 #include "Blocker.h"
 
+#include "RegionDB.h"
 #include "Settings.h"
 #include "WeatherDB.h"
 
@@ -19,6 +20,17 @@ namespace WB::Blocker
         RE::TESWeather*              s_lastGood = nullptr;
         std::chrono::steady_clock::time_point s_lastAction{};
         bool                         s_loggedFirstRead = false;
+        std::vector<std::vector<RE::TESRegion*>> s_resolvedRegions;  // paralelo a s_cfg.rules
+        RE::TESRegion*               s_lastRegion = nullptr;
+
+        RE::TESWeather* s_lastTrackedWeather = nullptr;
+        std::mutex      g_weatherMutex;
+        CurrentWeather  g_currentWeather;
+        bool            g_hasWeather = false;
+
+        std::mutex  g_regionMutex;
+        RegionRef   g_currentRegion;
+        bool        g_hasRegion = false;
 
         void RefreshConfig()
         {
@@ -33,6 +45,7 @@ namespace WB::Blocker
             auto* dataHandler = RE::TESDataHandler::GetSingleton();
 
             s_resolved.assign(s_cfg.rules.size(), nullptr);
+            s_resolvedRegions.assign(s_cfg.rules.size(), std::vector<RE::TESRegion*>{});
             s_fallback = nullptr;
             if (!dataHandler) {
                 return;
@@ -41,6 +54,13 @@ namespace WB::Blocker
             for (std::size_t i = 0; i < s_cfg.rules.size(); ++i) {
                 const auto& r = s_cfg.rules[i];
                 s_resolved[i] = dataHandler->LookupForm<RE::TESWeather>(r.localID, r.plugin);
+                for (const auto& g : r.regions) {
+                    if (auto* region = dataHandler->LookupForm<RE::TESRegion>(g.localID, g.plugin)) {
+                        s_resolvedRegions[i].push_back(region);
+                    } else {
+                        logger::warn("Region '{}' ({}|{:06X}) not found in current load order", g.label, g.plugin, g.localID);
+                    }
+                }
                 if (!s_resolved[i]) {
                     logger::warn("Rule '{}' ({}|{:06X}) not found in current load order", r.label, r.plugin, r.localID);
                 }
@@ -62,13 +82,68 @@ namespace WB::Blocker
             return (m >= 0 && m < 12) ? m : -1;
         }
 
-        bool IsBlocked(const RE::TESWeather* weather, int nowMin, int month)
+        bool RegionMatches(std::size_t ruleIndex, const RE::TESRegion* region)
+        {
+            if (!s_cfg.rules[ruleIndex].useRegions) {
+                return true;
+            }
+            if (!region) {
+                return false;
+            }
+            const auto& list = s_resolvedRegions[ruleIndex];
+            return std::ranges::find(list, region) != list.end();
+        }
+
+        void TrackRegion(const RE::Sky* sky)
+        {
+            auto* region = sky->region;
+            if (region == s_lastRegion) {
+                return;
+            }
+            s_lastRegion = region;
+
+            std::scoped_lock lock(g_regionMutex);
+            if (!region) {
+                g_hasRegion = false;
+                return;
+            }
+
+            RegionRef ref;
+            RegionDB::Describe(region, ref.plugin, ref.localID);
+            ref.label = RegionDB::LabelOf(region);
+            g_hasRegion = !ref.plugin.empty();
+            g_currentRegion = ref;
+            logger::info("Current region: {}", ref.label);
+        }
+
+        void TrackWeather(const RE::Sky* sky)
+        {
+            auto* weather = sky->currentWeather;
+            if (weather == s_lastTrackedWeather) {
+                return;
+            }
+            s_lastTrackedWeather = weather;
+
+            std::scoped_lock lock(g_weatherMutex);
+            if (!weather) {
+                g_hasWeather = false;
+                return;
+            }
+
+            CurrentWeather cw;
+            WeatherDB::Describe(weather, cw.plugin, cw.localID);
+            cw.label = WeatherDB::LabelOf(weather);
+            g_hasWeather = !cw.plugin.empty();
+            g_currentWeather = std::move(cw);
+        }
+
+        bool IsBlocked(const RE::TESWeather* weather, int nowMin, int month, const RE::TESRegion* region)
         {
             if (!weather) {
                 return false;
             }
             for (std::size_t i = 0; i < s_cfg.rules.size(); ++i) {
-                if (s_resolved[i] == weather && Settings::RuleActiveAt(s_cfg.rules[i], nowMin, month)) {
+                if (s_resolved[i] == weather && Settings::RuleActiveAt(s_cfg.rules[i], nowMin, month) && RegionMatches(i, region)) {
                     return true;
                 }
             }
@@ -77,7 +152,7 @@ namespace WB::Blocker
 
         RE::TESWeather* PickReplacement(const RE::Sky* sky, const RE::TESWeather* current, int nowMin, int month)
         {
-            const auto usable = [&](RE::TESWeather* w) { return w && w != current && !IsBlocked(w, nowMin, month); };
+            const auto usable = [&](RE::TESWeather* w) { return w && w != current && !IsBlocked(w, nowMin, month, sky->region); };
 
             if (s_cfg.fallbackMode == 1 && usable(s_fallback)) {
                 return s_fallback;
@@ -97,6 +172,12 @@ namespace WB::Blocker
         void Tick()
         {
             RefreshConfig();
+
+            // Acompanha a regiao atual (usada pelo botao "Add current region" do menu)
+            if (auto* skyForRegion = RE::Sky::GetSingleton(); skyForRegion && skyForRegion->mode.get() == RE::Sky::Mode::kFull) {
+                TrackRegion(skyForRegion);
+                TrackWeather(skyForRegion);
+            }
 
             if (!s_cfg.modEnabled || s_cfg.rules.empty()) {
                 return;
@@ -134,7 +215,7 @@ namespace WB::Blocker
 
             const int month = CurrentMonth(calendar);
 
-            if (!IsBlocked(current, nowMin, month)) {
+            if (!IsBlocked(current, nowMin, month, sky->region)) {
                 s_lastGood = current;
                 return;
             }
@@ -166,6 +247,26 @@ namespace WB::Blocker
                 RE::DebugNotification(text.c_str());
             }
         }
+    }
+
+    bool GetCurrentWeather(CurrentWeather& out)
+    {
+        std::scoped_lock lock(g_weatherMutex);
+        if (!g_hasWeather) {
+            return false;
+        }
+        out = g_currentWeather;
+        return true;
+    }
+
+    bool GetCurrentRegion(RegionRef& out)
+    {
+        std::scoped_lock lock(g_regionMutex);
+        if (!g_hasRegion) {
+            return false;
+        }
+        out = g_currentRegion;
+        return true;
     }
 
     void Start()
