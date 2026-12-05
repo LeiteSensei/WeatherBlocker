@@ -24,6 +24,7 @@ set(SOURCES
     src/main.cpp
     src/Settings.cpp
     src/WeatherDB.cpp
+    src/RegionDB.cpp
     src/Blocker.cpp
     src/UI.cpp
 )
