@@ -1,10 +1,16 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg/master/scripts/vcpkg.schema.json",
   "name": "weather-blocker",
-  "version-string": "0.1.0",
+  "version-string": "0.2.0",
   "dependencies": [
-    "commonlibsse-ng",
+    "directxmath",
+    "directxtk",
+    "fmt",
+    "nlohmann-json",
+    "rapidcsv",
+    "simpleini",
     "spdlog",
-    "nlohmann-json"
+    "toml11",
+    "xbyak"
   ]
 }

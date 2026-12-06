@@ -1,10 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(WeatherBlocker VERSION 0.1.0 LANGUAGES CXX)
+project(WeatherBlocker VERSION 0.2.0 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
-# Optional auto-deploy of the built DLL (same convention as the SkyrimScripting
-# templates):
+# Optional auto-deploy of the built DLL:
 #   SKYRIM_FOLDER       -> copies to <Skyrim>/Data/SKSE/Plugins
 #   SKYRIM_MODS_FOLDER  -> copies to <mods>/WeatherBlocker/SKSE/Plugins (MO2/Vortex)
 # ---------------------------------------------------------------------------
@@ -16,7 +15,19 @@ if(DEFINED ENV{SKYRIM_MODS_FOLDER} AND IS_DIRECTORY "$ENV{SKYRIM_MODS_FOLDER}")
     set(OUTPUT_FOLDER "$ENV{SKYRIM_MODS_FOLDER}/${PROJECT_NAME}")
 endif()
 
-find_package(CommonLibSSE CONFIG REQUIRED)
+# ---------------------------------------------------------------------------
+# CommonLibSSE-NG (alandtse fork, branch "ng").
+# Not committed to this repository: the GitHub workflow clones it into
+# lib/commonlibsse-ng, and for local builds you clone it there yourself:
+#   git clone --depth 1 --branch ng --recurse-submodules https://github.com/alandtse/CommonLibSSE-NG.git lib/commonlibsse-ng
+# ---------------------------------------------------------------------------
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/lib/commonlibsse-ng/CMakeLists.txt")
+    message(FATAL_ERROR "lib/commonlibsse-ng is missing. Clone alandtse/CommonLibSSE-NG (branch ng) into lib/commonlibsse-ng first.")
+endif()
+
+set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory(lib/commonlibsse-ng CommonLibSSE)
+
 find_package(spdlog CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
@@ -29,7 +40,12 @@ set(SOURCES
     src/UI.cpp
 )
 
-add_commonlibsse_plugin(${PROJECT_NAME} SOURCES ${SOURCES})
+# Generates SKSEPlugin_Version / SKSEPlugin_Query, declaring Address Library
+# compatibility (including the format used by Skyrim 1.7.x).
+add_commonlibsse_plugin(${PROJECT_NAME}
+    AUTHOR "LeiteSensei"
+    SOURCES ${SOURCES}
+)
 
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
 target_compile_options(${PROJECT_NAME} PRIVATE /utf-8)
