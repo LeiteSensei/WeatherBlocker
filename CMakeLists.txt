@@ -28,6 +28,25 @@ endif()
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(lib/commonlibsse-ng CommonLibSSE)
 
+# With add_subdirectory the add_commonlibsse_plugin() helper is not defined automatically
+# (it is normally brought in by find_package). Look for the cmake file that defines it
+# inside the library and include it.
+if(NOT COMMAND add_commonlibsse_plugin)
+    file(GLOB_RECURSE _clib_cmake_files "${CMAKE_CURRENT_SOURCE_DIR}/lib/commonlibsse-ng/cmake/*.cmake")
+    foreach(_clib_file IN LISTS _clib_cmake_files)
+        file(STRINGS "${_clib_file}" _clib_hit REGEX "(function|FUNCTION|macro|MACRO)[ \t]*\\([ \t]*add_commonlibsse_plugin")
+        if(_clib_hit)
+            message(STATUS "add_commonlibsse_plugin is defined in: ${_clib_file}")
+            include("${_clib_file}")
+            break()
+        endif()
+    endforeach()
+endif()
+
+if(NOT COMMAND add_commonlibsse_plugin)
+    message(FATAL_ERROR "Could not find the definition of add_commonlibsse_plugin. cmake files found in the library: ${_clib_cmake_files}")
+endif()
+
 find_package(spdlog CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
