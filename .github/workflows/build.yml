@@ -6,6 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  # Branch/tag/commit of alandtse/CommonLibSSE-NG to build against.
+  # After the first successful build, copy the commit printed by the
+  # "Get CommonLibSSE-NG" step here to make builds reproducible.
+  COMMONLIB_REF: ng
+
 jobs:
   build:
     runs-on: windows-2022
@@ -16,6 +22,12 @@ jobs:
 
       - name: Install Ninja
         run: choco install ninja --no-progress -y
+
+      - name: Get CommonLibSSE-NG
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch $env:COMMONLIB_REF --recurse-submodules --shallow-submodules https://github.com/alandtse/CommonLibSSE-NG.git lib/commonlibsse-ng
+          "CommonLibSSE-NG commit: $(git -C lib/commonlibsse-ng rev-parse HEAD)"
 
       - name: Set VCPKG_ROOT
         shell: pwsh
@@ -45,11 +57,17 @@ jobs:
           Copy-Item LICENSE package/LICENSE
           Copy-Item THIRD_PARTY_NOTICES.md package/THIRD_PARTY_NOTICES.md
 
-          # License files of every library vcpkg built into the DLL
+          # License files of the libraries vcpkg built into the DLL
           $share = "build/release/vcpkg_installed/x64-windows-static-md/share"
           Get-ChildItem $share -Directory | ForEach-Object {
             $c = Join-Path $_.FullName "copyright"
             if (Test-Path $c) { Copy-Item $c "package/licenses/$($_.Name)-copyright.txt" }
+          }
+
+          # CommonLibSSE-NG license and exceptions
+          foreach ($f in @("COPYING.txt", "EXCEPTIONS.md")) {
+            $p = Join-Path "lib/commonlibsse-ng" $f
+            if (Test-Path $p) { Copy-Item $p "package/licenses/commonlibsse-ng-$f" }
           }
 
       - name: Show third-party licenses (read this in the log)
