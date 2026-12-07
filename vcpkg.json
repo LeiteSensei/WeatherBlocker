@@ -9,7 +9,12 @@
     "nlohmann-json",
     "rapidcsv",
     "simpleini",
-    "spdlog",
+    {
+      "name": "spdlog",
+      "features": [
+        "wchar"
+      ]
+    },
     "toml11",
     "xbyak"
   ]
