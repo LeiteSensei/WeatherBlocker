@@ -32,6 +32,15 @@ namespace WB::Blocker
         RegionRef   g_currentRegion;
         bool        g_hasRegion = false;
 
+        // A biblioteca nova nao traz mais RE::DebugNotification, entao chamamos a mesma funcao do jogo
+        // (a que o Papyrus Debug.Notification usa) pelo Address Library: ID 52050 (SE) / 52933 (AE).
+        void ShowNotification(const char* text)
+        {
+            using func_t = void (*)(const char*, const char*, bool);
+            static REL::Relocation<func_t> func{ RELOCATION_ID(52050, 52933) };
+            func(text, nullptr, true);
+        }
+
         void RefreshConfig()
         {
             const auto version = Settings::Version();
@@ -244,7 +253,7 @@ namespace WB::Blocker
 
             if (s_cfg.showNotification) {
                 const auto text = std::format("Weather Blocker: {} blocked", WeatherDB::ShortName(current));
-                RE::DebugNotification(text.c_str());
+                ShowNotification(text.c_str());
             }
         }
     }
