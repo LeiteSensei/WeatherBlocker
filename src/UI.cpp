@@ -23,6 +23,7 @@ namespace WB::UI
         char        s_regionFilter[128]{};
         int         s_regionSelected = -1;   // indice em RegionDB::All()
         bool        s_regionOnlyWeather = true;
+        bool        s_regionOnlySnowy = false;
 
         std::string ToLower(std::string s)
         {
@@ -130,30 +131,59 @@ namespace WB::UI
 
             RegionRef current;
             const bool hasCurrent = Blocker::GetCurrentRegion(current);
+            std::string locationText;
+            const bool hasLocation = Blocker::GetCurrentLocationText(locationText);
+
             if (hasCurrent) {
                 ImGui::Text("Current region: %s", current.label.c_str());
+                if (hasLocation) {
+                    ImGui::TextDisabled("Near: %s", locationText.c_str());
+                }
+                if (const auto* info = RegionDB::Find(current.plugin, current.localID); info && !info->summary.empty()) {
+                    ImGui::TextDisabled("Weathers here: %s", info->summary.c_str());
+                }
             } else {
                 ImGui::TextDisabled("%s", "Current region: (unknown - be outdoors in game)");
             }
             ImGui::BeginDisabled(!hasCurrent);
             if (ImGui::Button("Add current region")) {
-                AddRegionToRule(r, current);
+                RegionRef ref = current;
+                if (hasLocation) {
+                    ref.label = locationText;  // apelido sugerido: o local onde voce esta (pode editar depois)
+                }
+                AddRegionToRule(r, ref);
             }
             ImGui::EndDisabled();
 
             // regioes ja adicionadas
             int removeRegion = -1;
+            if (!r.regions.empty()) {
+                ImGui::TextDisabled("%s", "Regions (type a name you will recognise, e.g. 'Winterhold snow'):");
+            }
             for (std::size_t k = 0; k < r.regions.size(); ++k) {
-                const auto& g = r.regions[k];
+                auto& g = r.regions[k];
                 ImGui::PushID(1000 + static_cast<int>(k));
+
+                // apelido editavel: o jogo nao guarda nomes de regioes, entao de um nome que voce reconheca
+                char nameBuf[128];
+                std::snprintf(nameBuf, sizeof(nameBuf), "%s", g.label.c_str());
+                ImGui::SetNextItemWidth(280.0f);
+                if (ImGui::InputText("##regionName", nameBuf, sizeof(nameBuf))) {
+                    g.label = nameBuf;
+                    s_dirty = true;
+                }
+                ImGui::SameLine();
                 if (RegionDB::Find(g.plugin, g.localID)) {
-                    ImGui::Text("%s", g.label.c_str());
+                    ImGui::TextDisabled("[%s | %06X]", g.plugin.c_str(), g.localID);
                 } else {
-                    ImGui::TextDisabled("%s  [not in current load order]", g.label.c_str());
+                    ImGui::TextDisabled("[%s | %06X]  not in current load order", g.plugin.c_str(), g.localID);
                 }
                 ImGui::SameLine();
                 if (ImGui::Button("X")) {
                     removeRegion = static_cast<int>(k);
+                }
+                if (const auto* info = RegionDB::Find(g.plugin, g.localID); info && !info->summary.empty()) {
+                    ImGui::TextDisabled("    weathers: %s", info->summary.c_str());
                 }
                 ImGui::PopID();
             }
@@ -170,12 +200,20 @@ namespace WB::UI
             ImGui::SetNextItemWidth(260.0f);
             ImGui::InputText("Region filter", s_regionFilter, sizeof(s_regionFilter));
             ImGui::Checkbox("Only regions with weather data", &s_regionOnlyWeather);
+            ImGui::Checkbox("Only snowy regions", &s_regionOnlySnowy);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", "Regions that have at least one snow weather in their list.");
+            }
+            ImGui::TextDisabled("%s", "Tip: the filter also searches the weather names, e.g. type 'snow'.");
             const std::string filter = ToLower(s_regionFilter);
 
             if (ImGui::BeginListBox("##regions", ImGui::ImVec2{ -FLT_MIN, 140.0f })) {
                 int shown = 0;
                 for (int i = 0; i < static_cast<int>(all.size()); ++i) {
                     if (s_regionOnlyWeather && !all[i].hasWeather) {
+                        continue;
+                    }
+                    if (s_regionOnlySnowy && !all[i].hasSnow) {
                         continue;
                     }
                     if (!filter.empty() && all[i].labelLower.find(filter) == std::string::npos) {
@@ -186,7 +224,8 @@ namespace WB::UI
                         break;
                     }
                     ImGui::PushID(i);
-                    if (ImGui::Selectable(all[i].label.c_str(), s_regionSelected == i)) {
+                    const std::string entry = all[i].summary.empty() ? all[i].label : all[i].label + "  -  " + all[i].summary;
+                    if (ImGui::Selectable(entry.c_str(), s_regionSelected == i)) {
                         s_regionSelected = i;
                     }
                     ImGui::PopID();
@@ -204,6 +243,22 @@ namespace WB::UI
                 AddRegionToRule(r, ref);
             }
             ImGui::EndDisabled();
+
+            ImGui::SameLine();
+            if (ImGui::Button("Add all snowy regions")) {
+                for (const auto& info : all) {
+                    if (info.hasSnow) {
+                        RegionRef ref;
+                        ref.plugin = info.plugin;
+                        ref.localID = info.localID;
+                        ref.label = info.label;
+                        AddRegionToRule(r, ref);
+                    }
+                }
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", "Adds every region that has a snow weather. Handy for 'no rain in snowy areas'.");
+            }
 
             ImGui::PopID();
         }

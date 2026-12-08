@@ -10,6 +10,9 @@ namespace WB
         std::string   label;       // texto mostrado no menu
         std::string   labelLower;  // para o filtro
         bool          hasWeather = false;  // a regiao tem dados de clima
+        bool          hasSnow = false;     // algum clima da regiao (com chance > 0) e de neve
+        bool          hasRain = false;     // algum clima da regiao (com chance > 0) e de chuva
+        std::string   summary;             // ex.: "SkyrimClearSnow(40), SkyrimOvercastSnow(30), +2 more"
     };
 
     namespace RegionDB

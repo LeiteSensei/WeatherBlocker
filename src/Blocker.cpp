@@ -28,6 +28,9 @@ namespace WB::Blocker
         CurrentWeather  g_currentWeather;
         bool            g_hasWeather = false;
 
+        const RE::BGSLocation* s_lastLocation = nullptr;
+        std::string            g_locationText;
+
         std::mutex  g_regionMutex;
         RegionRef   g_currentRegion;
         bool        g_hasRegion = false;
@@ -125,6 +128,44 @@ namespace WB::Blocker
             logger::info("Current region: {}", ref.label);
         }
 
+        // Monta um nome legivel a partir da cadeia de locais do jogador:
+        // o local mais especifico com nome e, entre parenteses, o mais geral (normalmente o hold)
+        std::string BuildLocationText(const RE::BGSLocation* location)
+        {
+            std::string inner;
+            std::string outer;
+            int depth = 0;
+            for (const auto* loc = location; loc && depth < 16; loc = loc->parentLoc, ++depth) {
+                const char* name = loc->GetName();
+                if (name && *name) {
+                    if (inner.empty()) {
+                        inner = name;
+                    }
+                    outer = name;
+                }
+            }
+            if (inner.empty()) {
+                return {};
+            }
+            if (outer == inner) {
+                return inner;
+            }
+            return std::format("{} ({})", inner, outer);
+        }
+
+        void TrackLocation(const RE::PlayerCharacter* player)
+        {
+            const RE::BGSLocation* location = player->GetCurrentLocation();
+            if (location == s_lastLocation) {
+                return;
+            }
+            s_lastLocation = location;
+
+            auto text = BuildLocationText(location);
+            std::scoped_lock lock(g_regionMutex);
+            g_locationText = std::move(text);
+        }
+
         void TrackWeather(const RE::Sky* sky)
         {
             auto* weather = sky->currentWeather;
@@ -186,6 +227,9 @@ namespace WB::Blocker
             if (auto* skyForRegion = RE::Sky::GetSingleton(); skyForRegion && skyForRegion->mode.get() == RE::Sky::Mode::kFull) {
                 TrackRegion(skyForRegion);
                 TrackWeather(skyForRegion);
+                if (const auto* playerForLocation = RE::PlayerCharacter::GetSingleton()) {
+                    TrackLocation(playerForLocation);
+                }
             }
 
             if (!s_cfg.modEnabled || s_cfg.rules.empty()) {
@@ -265,6 +309,16 @@ namespace WB::Blocker
             return false;
         }
         out = g_currentWeather;
+        return true;
+    }
+
+    bool GetCurrentLocationText(std::string& out)
+    {
+        std::scoped_lock lock(g_regionMutex);
+        if (g_locationText.empty()) {
+            return false;
+        }
+        out = g_locationText;
         return true;
     }
 

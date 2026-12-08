@@ -1,5 +1,7 @@
 #include "RegionDB.h"
 
+#include "WeatherDB.h"
+
 namespace WB::RegionDB
 {
     namespace
@@ -14,21 +16,61 @@ namespace WB::RegionDB
 
         std::string BuildLabel(const std::string& editorID, const std::string& plugin, std::uint32_t localID)
         {
-            const std::string name = editorID.empty() ? "(no EditorID)"s : editorID;
-            return std::format("{}  [{} | {:06X}]", name, plugin, localID);
+            if (editorID.empty()) {
+                // o jogo normalmente nao guarda o EditorID de regioes na memoria
+                return std::format("Region {:06X}  [{}]", localID, plugin);
+            }
+            return std::format("{}  [{} | {:06X}]", editorID, plugin, localID);
         }
 
-        bool HasWeatherData(const RE::TESRegion* region)
+        // Le a lista de climas da regiao: marca hasWeather/hasSnow/hasRain e monta um resumo legivel
+        void AnalyzeWeather(const RE::TESRegion* region, RegionInfo& info)
         {
             if (!region->dataList) {
-                return false;
+                return;
             }
+
             for (auto* data : region->dataList->regionDataList) {
-                if (data && data->GetType() == RE::TESRegionData::Type::kWeather) {
-                    return true;
+                if (!data || data->GetType() != RE::TESRegionData::Type::kWeather) {
+                    continue;
                 }
+
+                info.hasWeather = true;
+                auto* weatherData = static_cast<RE::TESRegionDataWeather*>(data);
+
+                struct Entry
+                {
+                    std::string   name;
+                    std::uint32_t chance;
+                };
+                std::vector<Entry> entries;
+
+                for (auto* type : weatherData->weatherTypes) {
+                    if (!type || !type->weather) {
+                        continue;
+                    }
+                    const auto* weather = type->weather;
+                    if (type->chance > 0) {
+                        info.hasSnow = info.hasSnow || weather->data.flags.any(RE::TESWeather::WeatherDataFlag::kSnow);
+                        info.hasRain = info.hasRain || weather->data.flags.any(RE::TESWeather::WeatherDataFlag::kRainy);
+                    }
+                    entries.push_back({ WeatherDB::ShortName(weather), type->chance });
+                }
+
+                std::ranges::sort(entries, [](const Entry& a, const Entry& b) { return a.chance > b.chance; });
+
+                constexpr std::size_t kMaxShown = 4;
+                for (std::size_t i = 0; i < entries.size() && i < kMaxShown; ++i) {
+                    if (!info.summary.empty()) {
+                        info.summary += ", ";
+                    }
+                    info.summary += std::format("{}({})", entries[i].name, entries[i].chance);
+                }
+                if (entries.size() > kMaxShown) {
+                    info.summary += std::format(", +{} more", entries.size() - kMaxShown);
+                }
+                break;  // uma regiao tem um bloco de clima
             }
-            return false;
         }
     }
 
@@ -84,16 +126,17 @@ namespace WB::RegionDB
             }
             const char* edid = region->GetFormEditorID();
             info.editorID = edid ? edid : "";
-            info.hasWeather = HasWeatherData(region);
+            AnalyzeWeather(region, info);
             info.label = BuildLabel(info.editorID, info.plugin, info.localID);
-            info.labelLower = ToLower(info.label);
+            info.labelLower = ToLower(info.label + " " + info.summary);
             g_all.push_back(std::move(info));
         }
 
         std::ranges::sort(g_all, [](const RegionInfo& a, const RegionInfo& b) { return a.labelLower < b.labelLower; });
 
         const auto withWeather = std::ranges::count_if(g_all, [](const RegionInfo& r) { return r.hasWeather; });
-        logger::info("Scanned {} regions ({} with weather data)", g_all.size(), withWeather);
+        const auto snowy = std::ranges::count_if(g_all, [](const RegionInfo& r) { return r.hasSnow; });
+        logger::info("Scanned {} regions ({} with weather data, {} snowy)", g_all.size(), withWeather, snowy);
     }
 
     const std::vector<RegionInfo>& All()
